@@ -1,0 +1,50 @@
+name: Equity snapshot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/equity-snapshot.yml'
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install yfinance pandas requests
+      - name: Extract frozen market data
+        run: |
+          python - <<'PY'
+          import requests, zipfile, io, datetime, json, yfinance as yf
+          cutoff = datetime.date(2026,12,9)
+          universe = set()
+          for year in (2025,2026):
+              url=f'https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A{year}.ZIP'
+              try:
+                  r=requests.get(url,timeout=120); r.raise_for_status()
+                  with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                      for line in z.read(z.namelist()[0]).decode('latin1').splitlines():
+                          if line[:2]=='01' and line[24:27]=='010' and line[39:49].strip().split(' ')[0] in ('ON','PN','PNA','PNB','PNC','PND','UNT','UNIT') and line[2:10]<=cutoff.strftime('%Y%m%d'):
+                              universe.add(line[12:24].strip()+'.SA')
+              except Exception as e: print(year,e)
+          assert len(universe)>100, 'Insufficient verified universe'
+          symbols=sorted(universe)+['^BVSP']
+          result={}
+          for i in range(0,len(symbols),25):
+              batch=symbols[i:i+25]
+              d=yf.download(batch,start='2016-12-09',end='2026-12-10',auto_adjust=True,group_by='ticker',threads=3,progress=False)
+              for t in batch:
+                  try:
+                      s=d[t]['Close'].dropna()
+                      if len(s)>20: result[t]=[[x.strftime('%Y-%m-%d'),round(float(v),5)] for x,v in s.items() if v>0]
+                  except Exception as e: print(t,e)
+          assert len(result)>100 and '^BVSP' in result, 'Insufficient price coverage'
+          with open('equity-snapshot.json','w') as f: json.dump({'source':'Yahoo Finance via yfinance; universe B3 COTAHIST','cutoff':str(cutoff),'requested':symbols,'series':result},f,separators=(',',':'))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: equity-snapshot
+          path: equity-snapshot.json
