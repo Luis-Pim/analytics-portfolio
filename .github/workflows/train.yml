@@ -1,4 +1,4 @@
-name: Train credit models
+name: Build analytics reports
 on:
   workflow_dispatch:
 permissions:
@@ -12,11 +12,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt
-      - run: python train.py
       - run: python build_reports.py
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add *.json *.html
-          git diff --cached --quiet || git commit -m "Publish reproducible credit model evaluation"
+          git diff --cached --quiet || git commit -m "Publish analytics reports"
           git push
