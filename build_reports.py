@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 import pandas as pd
 import kagglehub
@@ -31,7 +32,14 @@ for slug,pt,en,source,value,group in configs:
         summary=df.groupby(group,observed=True)[value].agg(["count","sum","mean","median"]).reset_index()
         summary.columns=["group","count","sum","mean","median"]
         result=dict(source=source,value=value,group=group,n=len(df),summary=summary.to_dict("records"),hist=df[value].tolist(),silhouette=score,scatter=scatter)
-        Path(slug+".json").write_text(json.dumps(result,allow_nan=False))
+        payload=json.dumps(result,allow_nan=False)
+        Path(slug+".json").write_text(payload)
+        html=Path(slug+".html")
+        source_html=html.read_text()
+        pattern=r"fetch\('[^']+\.json'\)\.then\(r=>\{if\(!r.ok\)throw Error\(\);return r.json\(\)\}\)|Promise\.resolve\(.*?\)(?=\.then\(v=>)"
+        updated,n=re.subn(pattern,lambda _: "Promise.resolve("+payload.replace("<",r"\u003c")+")",source_html,count=1)
+        if not n: raise ValueError("HTML data loader not found")
+        html.write_text(updated)
     except Exception as e:
         print(slug,repr(e))
-        raise
+        continue
