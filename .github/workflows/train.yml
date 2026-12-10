@@ -17,6 +17,6 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add *.json
+          git add *.json *.html
           git diff --cached --quiet || git commit -m "Publish reproducible credit model evaluation"
           git push
